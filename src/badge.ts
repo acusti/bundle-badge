@@ -61,7 +61,7 @@ export function parseColor(input: string | null | undefined): string | undefined
     if (input == null) return undefined;
     const trimmed = input.trim().toLowerCase();
     if (trimmed === '') return undefined;
-    if (trimmed in COLORS) {
+    if (Object.hasOwn(COLORS, trimmed)) {
         return COLORS[trimmed as keyof typeof COLORS];
     }
     const match = HEX_COLOR_RE.exec(trimmed);
@@ -99,9 +99,18 @@ export function parseBadgeOptions(searchParams: URLSearchParams): BadgeOptions {
         if (parsed >= 0 && parsed <= MAX_RADIUS) options.radius = parsed;
     }
 
-    const rawLabel = searchParams.get('label')?.trim();
-    if (rawLabel != null && rawLabel !== '') {
-        options.label = rawLabel.slice(0, MAX_LABEL_LENGTH);
+    const rawLabel = searchParams.get('label');
+    if (rawLabel != null) {
+        const sanitized = Array.from(rawLabel)
+            .filter((char) => {
+                const code = char.codePointAt(0)!;
+                return code >= 0x20 && code !== 0x7f && (code < 0xd800 || code > 0xdfff);
+            })
+            .join('')
+            .trim();
+        if (sanitized !== '') {
+            options.label = Array.from(sanitized).slice(0, MAX_LABEL_LENGTH).join('');
+        }
     }
 
     return options;
@@ -158,7 +167,8 @@ export function renderBadge(
     const style: BadgeStyle = options.style ?? 'default';
     const isBauhaus = style === 'bauhaus';
     const font: BadgeFont = options.font ?? (isBauhaus ? 'geometric' : 'sans');
-    const displayLabel = isBauhaus ? label.toUpperCase() : label;
+    const badgeLabel = options.label ?? label;
+    const displayLabel = isBauhaus ? badgeLabel.toUpperCase() : badgeLabel;
     const labelBg = options.labelColor ?? (isBauhaus ? COLORS.ink : DEFAULT_LABEL_COLOR);
     const valueBg = options.color ?? COLORS.purple;
     const radius = options.radius ?? (isBauhaus ? 0 : 3);
@@ -179,7 +189,7 @@ export function renderBadge(
 
     const labelTextColor = textColorOn(labelBg);
     const valueTextColor = textColorOn(valueBg);
-    const title = escapeXml(`${label}: ${value}`);
+    const title = escapeXml(`${badgeLabel}: ${value}`);
     const fontFamily = escapeXml(FONT_STACKS[font]);
 
     const clipDefs =
@@ -188,8 +198,9 @@ export function renderBadge(
             : '';
     const groupOpen = radius > 0 ? '  <g clip-path="url(#r)">' : '  <g>';
 
+    const borderRadiusAttr = radius > 0 ? ` rx="${Math.max(0, radius - 1)}"` : '';
     const bauhausRules = isBauhaus
-        ? `  <rect x="1" y="1" width="${width - 2}" height="${height - 2}" fill="none" stroke="${COLORS.ink}" stroke-width="2"/>\n  <line x1="${labelWidth}" y1="0" x2="${labelWidth}" y2="${height}" stroke="${COLORS.ink}" stroke-width="2"/>\n`
+        ? `  <rect x="1" y="1" width="${width - 2}" height="${height - 2}"${borderRadiusAttr} fill="none" stroke="${COLORS.ink}" stroke-width="2"/>\n  <line x1="${labelWidth}" y1="0" x2="${labelWidth}" y2="${height}" stroke="${COLORS.ink}" stroke-width="2"/>\n`
         : '';
 
     const labelAttrs = isBauhaus ? ' font-weight="700" letter-spacing="0.08em"' : '';

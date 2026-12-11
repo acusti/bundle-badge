@@ -82,10 +82,13 @@ describe('parseColor', () => {
         expect(parseColor('YELLOW')).toBe(COLORS.yellow);
     });
 
-    it('rejects invalid or unsafe color strings', () => {
+    it('rejects invalid, prototype-chain, or unsafe color strings', () => {
         expect(parseColor('')).toBeUndefined();
         expect(parseColor('red')).toBeUndefined();
         expect(parseColor('#12345')).toBeUndefined();
+        expect(parseColor('constructor')).toBeUndefined();
+        expect(parseColor('__proto__')).toBeUndefined();
+        expect(parseColor('toString')).toBeUndefined();
         expect(parseColor('ff0090" onload="alert(1)')).toBeUndefined();
         expect(parseColor('url(javascript:alert(1))')).toBeUndefined();
     });
@@ -125,6 +128,22 @@ describe('parseBadgeOptions', () => {
         expect(parseBadgeOptions(new URLSearchParams('radius=2.5'))).toEqual({});
         expect(parseBadgeOptions(new URLSearchParams('radius=3px'))).toEqual({});
     });
+
+    it('strips control characters, ignores empty labels, and truncates by code points', () => {
+        expect(
+            parseBadgeOptions(new URLSearchParams({ label: 'a\x00b\nc\td\x7fe' })),
+        ).toEqual({
+            label: 'abcde',
+        });
+        expect(parseBadgeOptions(new URLSearchParams({ label: ' \x00\n\t ' }))).toEqual(
+            {},
+        );
+        // 31 ASCII chars + 1 astral emoji = 32 code points (would split surrogate pair with .slice(0, 32))
+        const label = `${'a'.repeat(31)}🎉extra`;
+        const parsed = parseBadgeOptions(new URLSearchParams({ label })).label;
+        expect(parsed).toBe(`${'a'.repeat(31)}🎉`);
+        expect(Array.from(parsed ?? '')).toHaveLength(32);
+    });
 });
 
 describe('bauhaus style and theme options', () => {
@@ -154,5 +173,20 @@ describe('bauhaus style and theme options', () => {
         expect(svg).toContain('fill="#ffffff"');
         expect(svg).toContain('fill="#000000">minzip</text>');
         expect(svg).toContain('fill="#ffffff">1.00 KB</text>');
+    });
+
+    it('rounds the bauhaus border to match a non-zero radius', () => {
+        const svg = renderBadge('minzip', '4.20 KB', {
+            radius: 6,
+            style: 'bauhaus',
+        });
+        expect(svg).toContain('rx="6"');
+        expect(svg).toContain('rx="5" fill="none" stroke="#141414" stroke-width="2"');
+    });
+
+    it('honors options.label when passed directly to renderBadge', () => {
+        const svg = renderBadge('minzip', '1.00 KB', { label: 'gzip' });
+        expect(svg).toContain('aria-label="gzip: 1.00 KB"');
+        expect(svg).toContain('>gzip</text>');
     });
 });
