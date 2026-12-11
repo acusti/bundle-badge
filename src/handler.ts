@@ -93,26 +93,25 @@ export async function handleRequest(
 
     const { format, name, spec } = target;
     const options = parseBadgeOptions(url.searchParams);
-    const label = options.label ?? format;
     // A version-less badge follows the latest release, so a new one shows up
     // within minutes; a pinned one never changes
     const resolved = await env.source.resolve(name, spec);
     if (typeof resolved !== 'string') {
-        return unavailable(label, 'unable to compute size', 300, options);
+        return unavailable(format, 'unable to compute size', 300, options);
     }
 
     const result = await measureInTime(env, context, name, resolved);
 
-    if (result === 'pending') return unavailable(label, 'calculating…', 30, options);
+    if (result === 'pending') return unavailable(format, 'calculating…', 30, options);
     if (!result.ok) {
         return result.transient
-            ? unavailable(label, 'try again shortly', 30, options)
-            : unavailable(label, 'unable to compute size', 3600, options);
+            ? unavailable(format, 'try again shortly', 30, options)
+            : unavailable(format, 'unable to compute size', 3600, options);
     }
     const lifetime = spec === 'latest' ? 300 : 86_400;
     return badge(
         renderBadge(
-            label,
+            format,
             formatBytes(format === 'min' ? result.min : result.gzip),
             options,
         ),

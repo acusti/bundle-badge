@@ -79,6 +79,18 @@ describe('handleRequest', () => {
         expect(svg).toContain('ui-monospace');
         expect(svg).toContain('stroke="#141414" stroke-width="2"');
     });
+
+    it('falls back to default colors cleanly when given prototype-chain color names', async () => {
+        const { env } = fakeEnv({ 'a@1.0.0': { size: 2048 } });
+        const response = await get(
+            env,
+            '/minzip/a/1.0.0?color=constructor&labelColor=__proto__',
+        );
+        expect(response.status).toBe(200);
+        const svg = await response.text();
+        expect(svg).toContain('fill="#0a0a0a"');
+        expect(svg).toContain('fill="#b16eff"');
+    });
 });
 
 describe('package page', () => {
