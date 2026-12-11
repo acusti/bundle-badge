@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { COLORS, formatBytes, renderBadge, textColorOn } from '../src/badge.ts';
+import {
+    COLORS,
+    formatBytes,
+    parseBadgeOptions,
+    parseColor,
+    renderBadge,
+    textColorOn,
+} from '../src/badge.ts';
 
 describe('formatBytes', () => {
     it('matches npmx’s 1024-based KB with two decimals', () => {
@@ -58,5 +65,94 @@ describe('renderBadge value color', () => {
 
     it('leaves other colors alone', () => {
         expect(renderBadge('minzip', 'nope', COLORS.slate)).not.toContain('oklch');
+    });
+
+    it('supports wide-gamut Bauhaus process colors', () => {
+        const svg = renderBadge('minzip', '2.10 KB', { color: COLORS.magenta });
+        expect(svg).toContain('fill="#ff0090" style="fill:oklch(65% 0.292 357.5)"');
+    });
+});
+
+describe('parseColor', () => {
+    it('accepts 3- and 6-digit hex with or without #, and named colors', () => {
+        expect(parseColor('ff0090')).toBe('#ff0090');
+        expect(parseColor('#FF0090')).toBe('#ff0090');
+        expect(parseColor('f09')).toBe('#ff0099');
+        expect(parseColor('cyan')).toBe(COLORS.cyan);
+        expect(parseColor('YELLOW')).toBe(COLORS.yellow);
+    });
+
+    it('rejects invalid or unsafe color strings', () => {
+        expect(parseColor('')).toBeUndefined();
+        expect(parseColor('red')).toBeUndefined();
+        expect(parseColor('#12345')).toBeUndefined();
+        expect(parseColor('ff0090" onload="alert(1)')).toBeUndefined();
+        expect(parseColor('url(javascript:alert(1))')).toBeUndefined();
+    });
+});
+
+describe('parseBadgeOptions', () => {
+    it('parses valid style, font, color, labelColor, radius and label', () => {
+        const params = new URLSearchParams(
+            'style=bauhaus&font=mono&color=magenta&labelColor=141414&radius=0&label=gzip',
+        );
+        expect(parseBadgeOptions(params)).toEqual({
+            color: COLORS.magenta,
+            font: 'mono',
+            label: 'gzip',
+            labelColor: COLORS.ink,
+            radius: 0,
+            style: 'bauhaus',
+        });
+    });
+
+    it('ignores unknown or out-of-range values and caps label length', () => {
+        const params = new URLSearchParams({
+            color: 'not-a-color',
+            font: 'comic-sans',
+            label: 'x'.repeat(50),
+            labelColor: 'nope',
+            radius: '999',
+            style: 'retro',
+        });
+        expect(parseBadgeOptions(params)).toEqual({
+            label: 'x'.repeat(32),
+        });
+    });
+
+    it('ignores negative or non-integer radius values', () => {
+        expect(parseBadgeOptions(new URLSearchParams('radius=-2'))).toEqual({});
+        expect(parseBadgeOptions(new URLSearchParams('radius=2.5'))).toEqual({});
+        expect(parseBadgeOptions(new URLSearchParams('radius=3px'))).toEqual({});
+    });
+});
+
+describe('bauhaus style and theme options', () => {
+    it('draws square corners, heavy border/divider, uppercase label and geometric font', () => {
+        const svg = renderBadge('minzip', '4.20 KB', {
+            color: COLORS.yellow,
+            style: 'bauhaus',
+        });
+        expect(svg).toContain('height="24"');
+        expect(svg).not.toContain('clipPath');
+        expect(svg).toContain('stroke="#141414" stroke-width="2"');
+        expect(svg).toContain('Futura');
+        expect(svg).toContain('>MINZIP</text>');
+        expect(svg).toContain('fill="#ffe600" style="fill:oklch(91.7% 0.217 101.4)"');
+        // black text on yellow passes WCAG contrast
+        expect(svg).toContain('fill="#000000" font-weight="700">4.20 KB</text>');
+    });
+
+    it('supports monospace font and custom labelColor with automatic contrast', () => {
+        const svg = renderBadge('minzip', '1.00 KB', {
+            color: COLORS.ink,
+            font: 'mono',
+            labelColor: COLORS.white,
+            radius: 0,
+        });
+        expect(svg).toContain('ui-monospace');
+        expect(svg).toContain('fill="#ffffff"');
+        expect(svg).toContain('fill="#000000">minzip</text>');
+        expect(svg).toContain('fill="#ffffff">1.00 KB</text>');
     });
 });

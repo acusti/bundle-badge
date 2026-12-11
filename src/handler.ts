@@ -1,4 +1,5 @@
-import { COLORS, formatBytes, renderBadge } from './badge.ts';
+import { COLORS, formatBytes, parseBadgeOptions, renderBadge } from './badge.ts';
+import type { BadgeOptions } from './badge.ts';
 import { renderPage } from './page.ts';
 import { parsePageRoute, parseRoute } from './route.ts';
 import { createRun, sizeOf } from './size.ts';
@@ -20,6 +21,15 @@ const USAGE = `bundle-badge: minified + gzipped size badges for npm packages
 Examples:
   /minzip/@acusti/dropdown
   /minzip/clsx/2.1.1
+  /minzip/@acusti/dropdown?style=bauhaus&color=magenta&font=mono
+
+Query params (for /minzip and /min):
+  style       default | bauhaus
+  color       hex (e.g. ff0090) or name (cyan, magenta, yellow, purple, slate, ink, black, white)
+  labelColor  hex or name for the label half
+  font        sans | geometric | mono
+  radius      corner radius in px (0–12)
+  label       custom label text (up to 32 chars)
 `;
 
 const HTML = 'text/html; charset=utf-8';
@@ -29,8 +39,16 @@ const badge = (body: string, cacheControl: string) =>
         headers: { 'Cache-Control': cacheControl, 'Content-Type': SVG },
     });
 
-const unavailable = (label: string, value: string, maxAge: number) =>
-    badge(renderBadge(label, value, COLORS.slate), `public, max-age=${maxAge}`);
+const unavailable = (
+    label: string,
+    value: string,
+    maxAge: number,
+    options: BadgeOptions = {},
+) =>
+    badge(
+        renderBadge(label, value, { ...options, color: COLORS.slate }),
+        `public, max-age=${maxAge}`,
+    );
 
 /**
  * Measures a package, answering “pending” if it takes too long. Keeps
@@ -62,7 +80,8 @@ export async function handleRequest(
     env: Env,
     context: Context,
 ): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
     if (pathname === '/') return new Response(USAGE);
     if (request.method !== 'GET' && request.method !== 'HEAD') {
         return new Response('Method not allowed', { status: 405 });
@@ -73,24 +92,30 @@ export async function handleRequest(
     if (!target) return new Response(USAGE, { status: 404 });
 
     const { format, name, spec } = target;
+    const options = parseBadgeOptions(url.searchParams);
+    const label = options.label ?? format;
     // A version-less badge follows the latest release, so a new one shows up
     // within minutes; a pinned one never changes
     const resolved = await env.source.resolve(name, spec);
     if (typeof resolved !== 'string') {
-        return unavailable(format, 'unable to compute size', 300);
+        return unavailable(label, 'unable to compute size', 300, options);
     }
 
     const result = await measureInTime(env, context, name, resolved);
 
-    if (result === 'pending') return unavailable(format, 'calculating…', 30);
+    if (result === 'pending') return unavailable(label, 'calculating…', 30, options);
     if (!result.ok) {
         return result.transient
-            ? unavailable(format, 'try again shortly', 30)
-            : unavailable(format, 'unable to compute size', 3600);
+            ? unavailable(label, 'try again shortly', 30, options)
+            : unavailable(label, 'unable to compute size', 3600, options);
     }
     const lifetime = spec === 'latest' ? 300 : 86_400;
     return badge(
-        renderBadge(format, formatBytes(format === 'min' ? result.min : result.gzip)),
+        renderBadge(
+            label,
+            formatBytes(format === 'min' ? result.min : result.gzip),
+            options,
+        ),
         `public, max-age=${lifetime}`,
     );
 }

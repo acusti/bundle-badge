@@ -30,6 +30,28 @@ can’t be worked out, the badge says `unable to compute size`.
 The page measures only the version it shows. Other versions are links, so
 browsing past releases costs nothing until one is opened.
 
+### Query parameters
+
+`/minzip` and `/min` accept optional query parameters to theme the SVG
+badge:
+
+| Parameter    | Values                                                                                                              | Default                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `style`      | `default`, `bauhaus` (square corners, 2 px black rules, uppercase label, 24 px height)                              | `default`                          |
+| `color`      | 3- or 6-digit hex (with or without `#`), or `cyan`, `magenta`, `yellow`, `purple`, `slate`, `ink`, `black`, `white` | `purple` (`#b16eff`)               |
+| `labelColor` | same as `color`                                                                                                     | `#0a0a0a` (`#141414` in `bauhaus`) |
+| `font`       | `sans`, `geometric` (`Futura` / `Century Gothic`), `mono` (`ui-monospace` / `SF Mono`)                              | `sans` (`geometric` in `bauhaus`)  |
+| `radius`     | integer `0`–`12` (corner radius in px)                                                                              | `3` (`0` in `bauhaus`)             |
+| `label`      | custom label text (up to 32 characters)                                                                             | route name (`minzip` or `min`)     |
+
+Text contrast on both halves is computed automatically with WCAG luminance.
+Known process colors (`cyan`, `magenta`, `yellow`, `purple`) emit P3
+`oklch()` fills with sRGB hex fallbacks.
+
+```md
+![minzip](https://<your-worker>/minzip/@acusti/dropdown?style=bauhaus&color=magenta&font=mono)
+```
+
 ## How a size is worked out
 
 For `name@version`, the Worker:
